@@ -35,6 +35,11 @@
         font-size: .95rem; color: var(--ink);
         transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
     }
+    .rs-search-submit {
+        padding: .65rem .9rem;
+        font-size: .95rem;
+        white-space: nowrap;
+    }
     .rs-search-card .form-select:focus,
     .rs-search-card .form-control:focus {
         outline: none; border-color: var(--flag-green); background: #fff;
@@ -304,26 +309,26 @@
 
         <div class="rs-search-card">
             <form method="get" class="row g-3 align-items-end">
-                <div class="col-md-3">
+                <div class="col-12 col-sm-6 col-lg-3">
                     <label class="form-label fw-semibold" for="ticketSource">From</label>
                     <div class="ticket-station-autocomplete">
                         <input id="ticketSource" name="source" type="text" class="form-control" value="{{ request.GET.source }}" placeholder="Type station name" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ticketSourceSuggestions" required>
                         <ul class="ticket-station-suggestions" id="ticketSourceSuggestions" role="listbox" hidden></ul>
                     </div>
                 </div>
-                <div class="col-md-3">
+                <div class="col-12 col-sm-6 col-lg-3">
                     <label class="form-label fw-semibold" for="ticketDestination">To</label>
                     <div class="ticket-station-autocomplete">
                         <input id="ticketDestination" name="destination" type="text" class="form-control" value="{{ request.GET.destination }}" placeholder="Type station name" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ticketDestinationSuggestions" required>
                         <ul class="ticket-station-suggestions" id="ticketDestinationSuggestions" role="listbox" hidden></ul>
                     </div>
                 </div>
-                <div class="col-md-3">
+                <div class="col-12 col-sm-6 col-lg-3">
                     <label class="form-label fw-semibold">Date of Journey</label>
                     <input type="date" name="date" class="form-control" value="{{ request.GET.date }}" min="{{ today|date:'Y-m-d' }}" required>
                 </div>
-                <div class="col-md-3">
-                    <button type="submit" class="btn btn-accent btn-lg w-100">
+                <div class="col-12 col-sm-6 col-lg-3">
+                    <button type="submit" class="btn btn-accent btn-lg w-100 rs-search-submit">
                         <i class="bi bi-search me-1"></i> <span>Search Trains</span>
                     </button>
                 </div>
