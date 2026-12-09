@@ -77,6 +77,9 @@ class BookingListTests(TestCase):
 
 		self.assertEqual(response.status_code, 200)
 		self.assertContains(response, "Officer")
+		self.assertEqual(response.context["train_count"], 1)
+		self.assertEqual(response.context["schedule_count"], 1)
+		self.assertEqual(response.context["driver_count"], 0)
 		self.assertContains(response, "booking-list-passenger")
 		self.assertContains(response, "Booking List Express")
 		self.assertContains(response, "Dhaka")
@@ -123,6 +126,60 @@ class BookingListTests(TestCase):
 		self.assertEqual(len(response.context["today_schedules"]), 1)
 		self.assertEqual(response.context["today_schedules"][0].booked_seat_count, 1)
 		self.assertContains(response, "1 / 40")
+
+	def test_paginates_todays_departures(self):
+		today_start = timezone.make_aware(
+			datetime.combine(timezone.localdate(), time(hour=9)),
+			timezone.get_current_timezone(),
+		)
+		for index in range(12):
+			departure = today_start + timedelta(minutes=index)
+			TrainSchedule.objects.create(
+				train=self.train,
+				departure_time=departure,
+				arrival_time=departure + timedelta(hours=3),
+				source_station="Dhaka",
+				destination_station="Chattogram",
+			)
+
+		response = self.client.get(
+			reverse("booking_list"),
+			{"today_page": 2},
+		)
+
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.context["today_schedule_page"].paginator.count, 12)
+		self.assertEqual(len(response.context["today_schedule_page"]), 2)
+		self.assertContains(response, "Page 2 of 2")
+		self.assertContains(response, "Showing 11 to 12 of 12 departures")
+
+	def test_paginates_confirmed_passenger_bookings(self):
+		tickets = []
+		for index in range(12):
+			tickets.append(TrainTicket.objects.create(
+				user=self.passenger,
+				train_schedule=self.schedule,
+				passenger_name="Passenger {:02d}".format(index),
+				passenger_phone_number="01700000032",
+				seat_number="C{:02d}".format(index),
+				status="booked",
+				confirmation_number="CONF-{:02d}".format(index),
+			))
+		TrainTicket.objects.filter(pk__in=[ticket.pk for ticket in tickets]).update(
+			booking_time=timezone.now(),
+		)
+
+		response = self.client.get(
+			reverse("booking_list"),
+			{"page": 2},
+		)
+
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.context["booking_page"].paginator.count, 12)
+		self.assertEqual(len(response.context["booking_page"]), 2)
+		self.assertContains(response, "Page 2 of 2")
+		self.assertContains(response, "Passenger 01")
+		self.assertNotContains(response, "Passenger 11")
 
 
 class DriverPaginationTests(TestCase):

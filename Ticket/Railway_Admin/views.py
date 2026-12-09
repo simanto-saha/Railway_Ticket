@@ -417,10 +417,13 @@ def _admin_dashboard_context(request):
 
     return {
         'trains': trains,
+        'train_count': trains.count(),
         'train_page': Paginator(trains, 10).get_page(request.GET.get('train_page')),
         'schedules': schedules,
+        'schedule_count': schedules.count(),
         'schedule_page': Paginator(schedules, 10).get_page(request.GET.get('schedule_page')),
         'drivers': drivers,
+        'driver_count': drivers.count(),
         'driver_page': Paginator(driver_list, 10).get_page(request.GET.get('driver_page')),
         'driver_search': driver_search,
         'sales_date': sales_date,
@@ -493,12 +496,19 @@ def booking_list(request):
             | Q(confirmation_number__icontains=search_query)
         )
 
-    booking_page = Paginator(bookings, 25).get_page(request.GET.get('page'))
+    today_schedule_page = Paginator(today_schedules, 10).get_page(
+        request.GET.get('today_page')
+    )
+    booking_page = Paginator(bookings, 10).get_page(request.GET.get('page'))
     return render(request, 'Railway_Admin/booking_list.html', {
         'booking_page': booking_page,
+        'today_schedule_page': today_schedule_page,
         'search_query': search_query,
         'today': today,
         'today_schedules': today_schedules,
+        'train_count': TrainInformation.objects.count(),
+        'schedule_count': TrainSchedule.objects.count(),
+        'driver_count': TrainDriverInformation.objects.count(),
     })
 
 

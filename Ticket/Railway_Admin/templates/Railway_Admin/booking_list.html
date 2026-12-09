@@ -5,7 +5,7 @@
 {% block page_sub %}View confirmed bookings, passengers, and their train journeys.{% endblock %}
 {% block content %}
 
-<section class="card">
+<section class="card" id="today-trains">
     <div class="card-head">
         <h2><i class="bi bi-calendar-check"></i> Trains departing today</h2>
         <span class="pagination-summary">{{ today|date:"d M Y" }}</span>
@@ -21,7 +21,7 @@
                 </tr>
             </thead>
             <tbody>
-            {% for schedule in today_schedules %}
+            {% for schedule in today_schedule_page %}
                 <tr>
                     <td>
                         <span class="strong">{{ schedule.train.train_name }}</span><br>
@@ -37,6 +37,30 @@
             </tbody>
         </table>
     </div>
+    <nav class="train-pagination" aria-label="Today's train pages">
+        <span class="pagination-summary">
+            {% if today_schedule_page.paginator.count %}
+                Showing {{ today_schedule_page.start_index }} to {{ today_schedule_page.end_index }} of {{ today_schedule_page.paginator.count }} departures
+            {% else %}
+                0 departures today
+            {% endif %}
+        </span>
+        {% if today_schedule_page.has_other_pages %}
+        <div class="pagination-controls">
+            {% if today_schedule_page.has_previous %}
+                <a class="btn btn-ghost btn-sm" href="?q={{ search_query|urlencode }}&amp;page={{ booking_page.number }}&amp;today_page={{ today_schedule_page.previous_page_number }}#today-trains">Previous</a>
+            {% else %}
+                <span class="btn btn-ghost btn-sm" aria-disabled="true">Previous</span>
+            {% endif %}
+            <span class="pagination-current">Page {{ today_schedule_page.number }} of {{ today_schedule_page.paginator.num_pages }}</span>
+            {% if today_schedule_page.has_next %}
+                <a class="btn btn-ghost btn-sm" href="?q={{ search_query|urlencode }}&amp;page={{ booking_page.number }}&amp;today_page={{ today_schedule_page.next_page_number }}#today-trains">Next</a>
+            {% else %}
+                <span class="btn btn-ghost btn-sm" aria-disabled="true">Next</span>
+            {% endif %}
+        </div>
+        {% endif %}
+    </nav>
 </section>
 
 <section class="card">
@@ -108,13 +132,13 @@
         {% if booking_page.has_other_pages %}
         <div class="pagination-controls">
             {% if booking_page.has_previous %}
-                <a class="btn btn-ghost btn-sm" href="?q={{ search_query|urlencode }}&amp;page={{ booking_page.previous_page_number }}">Previous</a>
+                <a class="btn btn-ghost btn-sm" href="?q={{ search_query|urlencode }}&amp;page={{ booking_page.previous_page_number }}&amp;today_page={{ today_schedule_page.number }}">Previous</a>
             {% else %}
                 <span class="btn btn-ghost btn-sm" aria-disabled="true">Previous</span>
             {% endif %}
             <span class="pagination-current">Page {{ booking_page.number }} of {{ booking_page.paginator.num_pages }}</span>
             {% if booking_page.has_next %}
-                <a class="btn btn-ghost btn-sm" href="?q={{ search_query|urlencode }}&amp;page={{ booking_page.next_page_number }}">Next</a>
+                <a class="btn btn-ghost btn-sm" href="?q={{ search_query|urlencode }}&amp;page={{ booking_page.next_page_number }}&amp;today_page={{ today_schedule_page.number }}">Next</a>
             {% else %}
                 <span class="btn btn-ghost btn-sm" aria-disabled="true">Next</span>
             {% endif %}

@@ -245,11 +245,11 @@
 
         /* ================= Footer ================= */
         .site-footer{
-            padding: 38px 32px 18px; background: #07271c; color: rgba(255,255,255,.72); font-size: .84rem;
+            padding: 38px 32px 8px; background: #07271c; color: rgba(255,255,255,.72); font-size: .84rem;
             border-top: 3px solid var(--gold-light);
         }
         .footer-main{
-            max-width: 1500px; margin: 0 auto; padding: 4px 0 30px;
+            max-width: 1500px; margin: 0 auto; padding: 4px 0 14px;
             display: grid; grid-template-columns: minmax(260px, 1.4fr) minmax(150px, .7fr) minmax(220px, 1fr);
             gap: 48px;
         }
@@ -267,9 +267,9 @@
         .footer-service i{ margin-top: 3px; color: #e7c66b; }
         .footer-service strong{ color: #fff; }
         .footer-bottom{
-            max-width: 1500px; margin: 0 auto; padding-top: 17px;
+            max-width: 1500px; margin: 0 auto; padding-top: 8px;
             display: flex; justify-content: space-between; align-items: center; gap: 12px 24px; flex-wrap: wrap;
-            border-top: 1px solid rgba(255,255,255,.14); color: rgba(255,255,255,.58); font-size: .76rem;
+            color: rgba(255,255,255,.58); font-size: .76rem;
         }
         .footer-bottom strong{ color: #fff; font-weight: 700; }
 
@@ -287,8 +287,8 @@
             .search input{ width: 160px; }
         }
         @media (max-width: 600px){
-            .site-footer{ padding: 28px 18px 16px; }
-            .footer-main{ grid-template-columns: 1fr; gap: 26px; padding-bottom: 24px; }
+            .site-footer{ padding: 28px 18px 8px; }
+            .footer-main{ grid-template-columns: 1fr; gap: 26px; padding-bottom: 14px; }
             .footer-bottom{ align-items: flex-start; flex-direction: column; gap: 10px; }
         }
         @media (prefers-reduced-motion: reduce){ *{ transition: none !important; } }
@@ -367,15 +367,15 @@
                     {% if not user.is_superuser %}
                     <a class="rs-link{% if name == 'admin_dashboard' %} is-active{% endif %}" data-panel="trains" href="{% url 'admin_dashboard' %}#trains">
                         <span>Trains</span>
-                        {% if name == 'admin_dashboard' %}<em class="rs-count" id="count-trains">{{ trains|length }}</em>{% endif %}
+                        {% if name == 'admin_dashboard' or name == 'booking_list' %}<em class="rs-count" id="count-trains">{{ train_count }}</em>{% endif %}
                     </a>
                     <a class="rs-link" data-panel="schedules" href="{% url 'admin_dashboard' %}#schedules">
                         <span>Schedules</span>
-                        {% if name == 'admin_dashboard' %}<em class="rs-count" id="count-schedules">{{ schedules|length }}</em>{% endif %}
+                        {% if name == 'admin_dashboard' or name == 'booking_list' %}<em class="rs-count" id="count-schedules">{{ schedule_count }}</em>{% endif %}
                     </a>
                     <a class="rs-link" data-panel="drivers" href="{% url 'admin_dashboard' %}#drivers">
                         <span>Drivers</span>
-                        {% if name == 'admin_dashboard' %}<em class="rs-count" id="count-drivers">{{ drivers|length }}</em>{% endif %}
+                        {% if name == 'admin_dashboard' or name == 'booking_list' %}<em class="rs-count" id="count-drivers">{{ driver_count }}</em>{% endif %}
                     </a>
                     {% endif %}
                 </nav>
@@ -438,10 +438,6 @@
             </div>
         </div>
 
-        <div class="footer-bottom">
-            <span><strong>RailwaySheba</strong> &copy; {% now "Y" %} Bangladesh Railway</span>
-            <span>Signed in as {% if user.is_superuser %}Superuser{% else %}{{ user.adminprofile.designation }}{% endif %}</span>
-        </div>
     </footer>
 
     <script>
