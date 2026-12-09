@@ -523,5 +523,6 @@
             }
         });
     </script>
+    {% if user.is_authenticated %}<script src="{% static 'js/idle_timeout.js' %}" data-activity-url="{% url 'session_activity' %}" defer></script>{% endif %}
 </body>
 </html>

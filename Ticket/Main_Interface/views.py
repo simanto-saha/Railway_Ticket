@@ -4,7 +4,7 @@ import uuid
 import logging
 from decimal import Decimal, InvalidOperation
 from django.shortcuts import redirect, render, get_object_or_404
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.contrib.auth.models import User
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
@@ -278,6 +278,12 @@ from django.contrib import messages
 from django.shortcuts import redirect
 from django.views.decorators.http import require_POST
 from .forms import ProfileImageForm
+
+
+@require_POST
+@login_required
+def session_activity(request):
+    return HttpResponse(status=204)
 
 
 @require_POST

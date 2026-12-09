@@ -1,4 +1,5 @@
 from datetime import timedelta
+import time
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -136,6 +137,57 @@ class SharedPhoneNumberAccountTests(TestCase):
 		).exists())
 		code.refresh_from_db()
 		self.assertFalse(code.is_used)
+
+
+class IdleTimeoutMiddlewareTests(TestCase):
+	def test_authenticated_request_refreshes_30_minute_session_timeout(self):
+		user = User.objects.create_user(
+			username="active-idle-timeout-passenger",
+			password="test-password",
+		)
+		self.client.force_login(user)
+
+		response = self.client.get(reverse("home_page"))
+
+		session = self.client.session
+		self.assertIn("_idle_timeout_last_activity", session)
+		self.assertGreater(session.get_expiry_age(), 1790)
+		self.assertLessEqual(session.get_expiry_age(), 1800)
+		self.assertContains(response, "/static/js/idle_timeout.js")
+		self.assertContains(response, 'data-activity-url="/session-activity/"')
+
+	def test_activity_ping_updates_last_activity(self):
+		user = User.objects.create_user(
+			username="ping-idle-timeout-passenger",
+			password="test-password",
+		)
+		self.client.force_login(user)
+		session = self.client.session
+		old_activity = time.time() - 60
+		session["_idle_timeout_last_activity"] = old_activity
+		session.save()
+
+		response = self.client.post(reverse("session_activity"))
+
+		self.assertEqual(response.status_code, 204)
+		self.assertGreater(
+			self.client.session["_idle_timeout_last_activity"],
+			old_activity,
+		)
+
+	def test_authenticated_user_is_logged_out_after_30_minutes_idle(self):
+		user = User.objects.create_user(
+			username="idle-timeout-passenger",
+			password="test-password",
+		)
+		self.client.force_login(user)
+		session = self.client.session
+		session["_idle_timeout_last_activity"] = time.time() - (30 * 60) - 1
+		session.save()
+
+		self.client.get(reverse("home_page"))
+
+		self.assertNotIn("_auth_user_id", self.client.session)
 
 
 class SeatReservationTests(TestCase):

@@ -950,5 +950,6 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 {% block extra_js %}{% endblock %}
+{% if request.user.is_authenticated %}<script src="{% static 'js/idle_timeout.js' %}" data-activity-url="{% url 'session_activity' %}" defer></script>{% endif %}
 </body>
 </html>

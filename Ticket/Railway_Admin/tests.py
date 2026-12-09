@@ -571,6 +571,7 @@ class DashboardLoginReturnTests(TestCase):
 		dashboard_response = self.client.get(admin_dashboard_url)
 		self.assertEqual(dashboard_response.status_code, 200)
 		self.assertContains(dashboard_response, "Railway Management Dashboard")
+		self.assertContains(dashboard_response, "/static/js/idle_timeout.js")
 
 	def test_superuser_can_still_log_in_with_username(self):
 		get_user_model().objects.create_superuser(

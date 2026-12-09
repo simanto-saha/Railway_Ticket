@@ -8,6 +8,7 @@ urlpatterns = [
     path('resend-code/', views.resend_code, name='resend_code'),
     path('login/', views.login_view, name='login'),
     path('logout/', views.logout_view, name='logout'),
+    path('session-activity/', views.session_activity, name='session_activity'),
     path('profile/image/', views.update_profile_image, name='update_profile_image'),
     path('profile/', views.profile_view, name='profile'),
     path('profile/password/', views.change_password, name='change_password'),
