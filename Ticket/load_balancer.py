@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import sys
 import time
 from collections import Counter
 from contextlib import suppress
@@ -57,10 +58,22 @@ class Backend:
 
 
 def configured_backends() -> list[Backend]:
-    values = os.getenv(
-        "BALANCER_BACKENDS",
-        "http://127.0.0.1:8000,http://127.0.0.1:8001,http://127.0.0.1:8002,http://127.0.0.1:8003",
-    )
+    values = os.getenv("BALANCER_BACKENDS")
+    if not values:
+        worker_count = int(
+            os.getenv("BALANCER_WORKER_COUNT", str(os.cpu_count() or 1))
+        )
+        base_port = int(os.getenv("BALANCER_BASE_PORT", "8000"))
+        worker_host = os.getenv("BALANCER_WORKER_HOST", "127.0.0.1")
+        if worker_count < 1:
+            raise ValueError("BALANCER_WORKER_COUNT must be greater than zero")
+        if base_port < 1 or base_port + worker_count - 1 > 65535:
+            raise ValueError("The configured Daphne worker ports are out of range")
+        values = ",".join(
+            f"http://{worker_host}:{base_port + index}"
+            for index in range(worker_count)
+        )
+
     backends = []
     for value in values.split(","):
         parsed = urlsplit(value.strip())
@@ -172,7 +185,26 @@ class LoadBalancer:
         await asyncio.gather(*(self.check_backend(backend) for backend in self.backends))
 
     def stats(self) -> dict[str, object]:
+        server_workers: dict[str, tuple[int, int]] = {}
+        for backend in self.backends:
+            worker_count, healthy_workers = server_workers.get(backend.host, (0, 0))
+            server_workers[backend.host] = (
+                worker_count + 1,
+                healthy_workers + int(backend.healthy),
+            )
+
         return {
+            "server_count": len(server_workers),
+            "cpu_cores": os.cpu_count() or 1,
+            "worker_count": len(self.backends),
+            "servers": [
+                {
+                    "host": host,
+                    "worker_count": worker_count,
+                    "healthy_workers": healthy_workers,
+                }
+                for host, (worker_count, healthy_workers) in server_workers.items()
+            ],
             "requests": self.request_count,
             "websocket_connections": self.websocket_count,
             "active_websockets": self.active_websockets,
@@ -184,6 +216,77 @@ class LoadBalancer:
                 for backend in self.backends
             ],
         }
+
+
+def starts_local_workers() -> bool:
+    return not bool(os.getenv("BALANCER_BACKENDS"))
+
+
+async def start_local_worker(backend: Backend) -> asyncio.subprocess.Process:
+    return await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-m",
+        "daphne",
+        "-b",
+        backend.host,
+        "-p",
+        str(backend.port),
+        "Ticket.asgi:application",
+        cwd=os.path.dirname(os.path.abspath(__file__)),
+    )
+
+
+async def stop_local_workers(
+    processes: list[asyncio.subprocess.Process],
+) -> None:
+    for process in processes:
+        if process.returncode is None:
+            with suppress(ProcessLookupError):
+                process.terminate()
+
+    if not processes:
+        return
+
+    try:
+        await asyncio.wait_for(
+            asyncio.gather(*(process.wait() for process in processes)),
+            timeout=5,
+        )
+    except asyncio.TimeoutError:
+        for process in processes:
+            if process.returncode is None:
+                with suppress(ProcessLookupError):
+                    process.kill()
+        await asyncio.gather(
+            *(process.wait() for process in processes),
+            return_exceptions=True,
+        )
+
+
+async def wait_for_local_workers(
+    balancer: LoadBalancer,
+    processes: list[asyncio.subprocess.Process],
+) -> None:
+    timeout = float(os.getenv("BALANCER_WORKER_STARTUP_TIMEOUT", "30"))
+    deadline = asyncio.get_running_loop().time() + timeout
+    while True:
+        failed_workers = [
+            process.returncode
+            for process in processes
+            if process.returncode is not None
+        ]
+        if failed_workers:
+            raise RuntimeError(
+                "One or more Daphne workers exited during startup: "
+                f"{failed_workers}"
+            )
+
+        await balancer.check_backends()
+        if all(backend.healthy for backend in balancer.backends):
+            return
+        if asyncio.get_running_loop().time() >= deadline:
+            raise RuntimeError("Timed out waiting for all local Daphne workers")
+        await asyncio.sleep(0.2)
 
 
 async def proxy_lifecycle(app: web.Application) -> AsyncIterator[None]:
@@ -205,22 +308,31 @@ async def proxy_lifecycle(app: web.Application) -> AsyncIterator[None]:
         auto_decompress=False,
         skip_auto_headers={"Accept-Encoding"},
     )
-    await balancer.check_backends()
-
-    async def health_loop() -> None:
-        interval = float(os.getenv("BALANCER_HEALTH_INTERVAL", "2"))
-        while True:
-            await asyncio.sleep(interval)
+    managed_processes: list[asyncio.subprocess.Process] = []
+    health_task: asyncio.Task[None] | None = None
+    try:
+        if starts_local_workers():
+            for backend in balancer.backends:
+                managed_processes.append(await start_local_worker(backend))
+            await wait_for_local_workers(balancer, managed_processes)
+        else:
             await balancer.check_backends()
 
-    health_task = asyncio.create_task(health_loop(), name="backend-health-check")
-    try:
+        async def health_loop() -> None:
+            interval = float(os.getenv("BALANCER_HEALTH_INTERVAL", "2"))
+            while True:
+                await asyncio.sleep(interval)
+                await balancer.check_backends()
+
+        health_task = asyncio.create_task(health_loop(), name="backend-health-check")
         yield
     finally:
-        health_task.cancel()
-        with suppress(asyncio.CancelledError):
-            await health_task
+        if health_task is not None:
+            health_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await health_task
         await app["client"].close()
+        await stop_local_workers(managed_processes)
 
 
 async def health(request: web.Request) -> web.Response:

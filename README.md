@@ -428,7 +428,7 @@ Compose resource limits are conservative starting points, not capacity guarantee
 
 ## Local Async Load Balancer
 
-The lightweight asyncio proxy in `Ticket/load_balancer.py` distributes HTTP and WebSocket connections across the two local Daphne processes. It checks backend TCP health every two seconds by default, uses round-robin selection among healthy backends, and re-adds a backend after it responds to a later health check. HTTP requests are streamed and the aiohttp client reuses upstream keep-alive connections.
+The lightweight asyncio proxy in `Ticket/load_balancer.py` detects the local CPU core count and starts one Daphne worker per core by default. It distributes HTTP and WebSocket connections round-robin across healthy workers, checks backend TCP health every two seconds by default, and streams HTTP requests using reusable upstream connections. The `/stats` endpoint reports the server count, detected core count, worker count, and health by server.
 
 Install the proxy dependency from the Django project directory:
 
@@ -437,15 +437,13 @@ cd Ticket
 pip install -r requirements.txt
 ```
 
-Run each process in a separate terminal from `Ticket/`:
+Run the load balancer from `Ticket/`; it starts and stops the local Daphne workers automatically:
 
 ```bash
-daphne -b 127.0.0.1 -p 8000 Ticket.asgi:application
-daphne -b 127.0.0.1 -p 8001 Ticket.asgi:application
 python load_balancer.py
 ```
 
-Browse to `http://127.0.0.1:9000`. Check proxy/backend availability at `/health` and request/backend counters at `/stats`. To load test the balancer, run `locust -f locustfile.py` from `Ticket/`; the included Locust user targets port `9000`.
+Browse to `http://127.0.0.1:9000`. Check proxy/backend availability at `/health` and server/core/worker counts at `/stats`. To load test the balancer, run `locust -f locustfile.py` from `Ticket/`; the included Locust user targets port `9000`.
 
 Optional environment variables:
 
@@ -453,14 +451,18 @@ Optional environment variables:
 | --- | --- | --- |
 | `BALANCER_HOST` | `127.0.0.1` | Listener address |
 | `BALANCER_PORT` | `9000` | Listener port |
-| `BALANCER_BACKENDS` | `http://127.0.0.1:8000,http://127.0.0.1:8001` | Comma-separated backend URLs |
+| `BALANCER_BACKENDS` | Unset (automatic local workers) | Comma-separated backend URLs; disables automatic worker startup |
+| `BALANCER_WORKER_COUNT` | Detected CPU core count | Local Daphne worker count; set this to override automatic sizing |
+| `BALANCER_WORKER_HOST` | `127.0.0.1` | Local Daphne bind address |
+| `BALANCER_BASE_PORT` | `8000` | First local Daphne worker port |
+| `BALANCER_WORKER_STARTUP_TIMEOUT` | `30` | Maximum seconds to wait for all local workers |
 | `BALANCER_HEALTH_INTERVAL` | `2` | Seconds between health checks |
 | `BALANCER_CONNECT_TIMEOUT` | `2` | Backend connection timeout, seconds |
 | `BALANCER_READ_TIMEOUT` | `60` | Backend request/read timeout, seconds |
 | `BALANCER_MAX_CONNECTIONS` | `4096` | Maximum pooled upstream connections |
 | `BALANCER_LOG_LEVEL` | `INFO` | Proxy log level |
 
-This listener is intentionally bound to loopback and is a local development/load-test proxy, not a hardened public edge proxy. For production internet traffic, use a maintained reverse proxy or load balancer with TLS termination, access controls, and deployment-grade monitoring.
+Setting `BALANCER_BACKENDS` disables automatic local worker startup; use it when Daphne workers are managed separately. The proxy currently counts configured backend hosts as servers and balances across healthy backend processes. The listener is intentionally bound to loopback and is a local development/load-test proxy, not a hardened public edge proxy. For production internet traffic, use a maintained reverse proxy or load balancer with TLS termination, access controls, and deployment-grade monitoring.
 
 ## Project Goals
 

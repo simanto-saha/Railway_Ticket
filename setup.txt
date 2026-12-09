@@ -10,6 +10,12 @@ superuser credential:
 simanto
 123456
 
+Set-Location E:\Railway_Ticket\Ticket
+..\venv\Scripts\python.exe -m locust -f .\locustfile.py --host http://127.0.0.1:9000
+
+
+Set-Location E:\Railway_Ticket\Ticket
+..\venv\Scripts\python.exe .\load_balancer.py
 
 
 
