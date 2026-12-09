@@ -10,7 +10,287 @@ from django.utils import timezone
 from openpyxl import Workbook
 
 from Main_Interface.models import Profile
-from .models import AdminProfile, TrainInformation, TrainSchedule
+from .models import (
+	AdminProfile,
+	TrainDriverInformation,
+	TrainInformation,
+	TrainSchedule,
+	TrainTicket,
+)
+
+
+class BookingListTests(TestCase):
+	def setUp(self):
+		admin = get_user_model().objects.create_user(
+			username="booking-list-admin",
+			password="test-password",
+		)
+		AdminProfile.objects.create(
+			user=admin,
+			full_name="Booking List Admin",
+			email="booking-list-admin@example.com",
+			designation="Officer",
+			phone_number="01700000031",
+			one_time_password=True,
+		)
+		self.client.force_login(admin)
+		self.passenger = get_user_model().objects.create_user(
+			username="booking-list-passenger",
+			email="passenger@example.com",
+			password="test-password",
+		)
+		self.train = TrainInformation.objects.create(
+			train_number="BL-101",
+			train_name="Booking List Express",
+			total_seats=40,
+		)
+		now = timezone.now()
+		self.schedule = TrainSchedule.objects.create(
+			train=self.train,
+			departure_time=now + timedelta(days=1),
+			arrival_time=now + timedelta(days=1, hours=3),
+			source_station="Dhaka",
+			destination_station="Chattogram",
+		)
+
+	def test_lists_only_confirmed_bookings_with_passenger_and_train(self):
+		TrainTicket.objects.create(
+			user=self.passenger,
+			train_schedule=self.schedule,
+			passenger_name="Booked Passenger",
+			passenger_phone_number="01700000032",
+			seat_number="A1",
+			status="booked",
+			confirmation_number="BOOKED-123",
+		)
+		TrainTicket.objects.create(
+			user=self.passenger,
+			train_schedule=self.schedule,
+			passenger_name="Pending Passenger",
+			passenger_phone_number="01700000033",
+			seat_number="A2",
+			status="pending",
+			confirmation_number="PENDING-123",
+		)
+
+		response = self.client.get(reverse("booking_list"))
+
+		self.assertEqual(response.status_code, 200)
+		self.assertContains(response, "Officer")
+		self.assertContains(response, "booking-list-passenger")
+		self.assertContains(response, "Booking List Express")
+		self.assertContains(response, "Dhaka")
+		self.assertContains(response, "Chattogram")
+		self.assertContains(response, "BOOKED-123")
+		self.assertContains(response, "A1")
+		self.assertNotContains(response, "PENDING-123")
+
+	def test_shows_todays_schedules_with_booked_seat_counts(self):
+		today = timezone.localdate()
+		departure = timezone.make_aware(
+			datetime.combine(today, time(hour=9)),
+			timezone.get_current_timezone(),
+		)
+		today_schedule = TrainSchedule.objects.create(
+			train=self.train,
+			departure_time=departure,
+			arrival_time=departure + timedelta(hours=3),
+			source_station="Dhaka",
+			destination_station="Chattogram",
+		)
+		TrainTicket.objects.create(
+			user=self.passenger,
+			train_schedule=today_schedule,
+			passenger_name="Booked Passenger",
+			passenger_phone_number="01700000032",
+			seat_number="B1",
+			status="booked",
+			confirmation_number="TODAY-BOOKED",
+		)
+		TrainTicket.objects.create(
+			user=self.passenger,
+			train_schedule=today_schedule,
+			passenger_name="Pending Passenger",
+			passenger_phone_number="01700000033",
+			seat_number="B2",
+			status="pending",
+			confirmation_number="TODAY-PENDING",
+		)
+
+		response = self.client.get(reverse("booking_list"))
+
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(len(response.context["today_schedules"]), 1)
+		self.assertEqual(response.context["today_schedules"][0].booked_seat_count, 1)
+		self.assertContains(response, "1 / 40")
+
+
+class DriverPaginationTests(TestCase):
+	def setUp(self):
+		admin = get_user_model().objects.create_user(
+			username="driver-pagination-admin",
+			password="test-password",
+		)
+		AdminProfile.objects.create(
+			user=admin,
+			full_name="Driver Pagination Admin",
+			email="driver-pagination-admin@example.com",
+			designation="Officer",
+			phone_number="01700000041",
+			one_time_password=True,
+		)
+		self.client.force_login(admin)
+		train = TrainInformation.objects.create(
+			train_number="DP-101",
+			train_name="Driver Pagination Express",
+			total_seats=40,
+		)
+		for index in range(12):
+			TrainDriverInformation.objects.create(
+				train=train,
+				driver_name="Driver {:02d}".format(index),
+				license_number="DRIVER-LIC-{:02d}".format(index),
+				contact_number="00000000000",
+			)
+
+	def test_driver_list_has_ten_rows_per_page(self):
+		response = self.client.get(
+			reverse("admin_dashboard"),
+			{"driver_page": 2},
+		)
+
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.context["driver_page"].paginator.count, 12)
+		self.assertEqual(len(response.context["driver_page"]), 2)
+		self.assertContains(response, "Page 2 of 2")
+		self.assertContains(response, "Driver 10")
+		self.assertNotContains(response, "Driver 00")
+
+	def test_driver_search_finds_records_across_pages(self):
+		response = self.client.get(
+			reverse("admin_dashboard"),
+			{"driver_search": "Driver 11"},
+		)
+
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.context["driver_page"].paginator.count, 1)
+		self.assertContains(response, "Driver 11")
+		self.assertNotContains(response, "Driver 00")
+
+
+class DailyTicketSalesTests(TestCase):
+	def setUp(self):
+		admin = get_user_model().objects.create_user(
+			username="daily-sales-admin",
+			password="test-password",
+		)
+		AdminProfile.objects.create(
+			user=admin,
+			full_name="Daily Sales Admin",
+			email="daily-sales-admin@example.com",
+			designation="Officer",
+			phone_number="01700000042",
+			one_time_password=True,
+		)
+		self.client.force_login(admin)
+		self.passenger = get_user_model().objects.create_user(
+			username="daily-sales-passenger",
+			password="test-password",
+		)
+		self.train_one = TrainInformation.objects.create(
+			train_number="DS-101",
+			train_name="Daily Sales Express",
+			total_seats=40,
+		)
+		self.train_two = TrainInformation.objects.create(
+			train_number="DS-102",
+			train_name="Daily Sales Intercity",
+			total_seats=40,
+		)
+		TrainInformation.objects.create(
+			train_number="DS-103",
+			train_name="Daily Sales Local",
+			total_seats=40,
+		)
+		now = timezone.now()
+		self.schedule_one = TrainSchedule.objects.create(
+			train=self.train_one,
+			departure_time=now + timedelta(days=1),
+			arrival_time=now + timedelta(days=1, hours=3),
+			source_station="Dhaka",
+			destination_station="Chattogram",
+		)
+		self.schedule_two = TrainSchedule.objects.create(
+			train=self.train_two,
+			departure_time=now + timedelta(days=1),
+			arrival_time=now + timedelta(days=1, hours=4),
+			source_station="Dhaka",
+			destination_station="Sylhet",
+		)
+
+	def test_graph_groups_booked_tickets_by_train_for_selected_date(self):
+		tickets = []
+		for seat in ("A1", "A2"):
+			tickets.append(TrainTicket.objects.create(
+				user=self.passenger,
+				train_schedule=self.schedule_one,
+				passenger_name="Daily Passenger",
+				passenger_phone_number="01700000043",
+				seat_number=seat,
+				status="booked",
+			))
+		tickets.append(TrainTicket.objects.create(
+			user=self.passenger,
+			train_schedule=self.schedule_one,
+			passenger_name="Daily Passenger",
+			passenger_phone_number="01700000043",
+			seat_number="A3",
+			status="pending",
+			confirmation_number="PENDING-SALE",
+		))
+		tickets.append(TrainTicket.objects.create(
+			user=self.passenger,
+			train_schedule=self.schedule_two,
+			passenger_name="Daily Passenger",
+			passenger_phone_number="01700000043",
+			seat_number="B1",
+			status="booked",
+		))
+		previous_day_ticket = TrainTicket.objects.create(
+			user=self.passenger,
+			train_schedule=self.schedule_one,
+			passenger_name="Previous Day Passenger",
+			passenger_phone_number="01700000044",
+			seat_number="A4",
+			status="booked",
+		)
+		booked_today = timezone.make_aware(
+			datetime.combine(timezone.localdate(), time(hour=10)),
+			timezone.get_current_timezone(),
+		)
+		TrainTicket.objects.filter(pk__in=[ticket.pk for ticket in tickets]).update(
+			booking_time=booked_today,
+		)
+		TrainTicket.objects.filter(pk=previous_day_ticket.pk).update(
+			booking_time=booked_today - timedelta(days=1),
+		)
+
+		response = self.client.get(
+			reverse("admin_dashboard"),
+			{"sales_date": timezone.localdate().isoformat()},
+		)
+
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.context["daily_sales_total"], 3)
+		counts_by_train = {
+			sale["train_number"]: sale["ticket_count"]
+			for sale in response.context["train_sales"]
+		}
+		self.assertEqual(counts_by_train, {"DS-101": 2, "DS-102": 1, "DS-103": 0})
+		self.assertContains(response, "Daily ticket sales by train")
+		self.assertIn(" L ", response.context["sales_chart"]["line_path"])
+		self.assertContains(response, 'class="sales-line"')
+		self.assertNotContains(response, "PENDING-SALE")
 
 
 class AdminPasswordChangePageTests(TestCase):
@@ -32,7 +312,7 @@ class AdminPasswordChangePageTests(TestCase):
 		response = self.client.get(reverse("admin_password_change"))
 
 		self.assertEqual(response.status_code, 200)
-		self.assertContains(response, "Restricted Access")
+		self.assertNotContains(response, "Restricted Access")
 		self.assertContains(response, "Change Your Password")
 		self.assertContains(response, "Dashboard")
 

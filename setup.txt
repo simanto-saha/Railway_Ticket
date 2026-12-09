@@ -1,4 +1,17 @@
 http://localhost:8000/superuser-dashboard/IT-Division/   (This is for super user and officer url)
+https://untapped-arrogance-handsaw.ngrok-free.dev/superuser-dashboard/IT-Division/
+
+
+officer credential:
+01716012162
+Manto.2167
+
+superuser credential:
+simanto
+123456
+
+
+
 
 http://localhost:8089/
 locust -f locustfile.py

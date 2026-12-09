@@ -13,18 +13,19 @@ from django.contrib.auth.forms import PasswordChangeForm
 from django.core.mail import send_mail
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Count, Q
 from django.core.paginator import Paginator
 from django.urls import reverse
 from django.shortcuts import render, redirect
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.utils.dateparse import parse_datetime
+from django.utils.dateparse import parse_date, parse_datetime
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 from openpyxl import Workbook, load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
-from .models import TrainInformation, TrainSchedule, TrainDriverInformation
+from .models import TrainInformation, TrainSchedule, TrainDriverInformation, TrainTicket
 from django.contrib.auth.decorators import user_passes_test
 from django.shortcuts import render, redirect, get_object_or_404
 from .models import AdminProfile
@@ -327,12 +328,117 @@ def is_admin(user):
 def _admin_dashboard_context(request):
     trains = TrainInformation.objects.order_by('train_number')
     schedules = TrainSchedule.objects.select_related('train').order_by('departure_time', 'pk')
+    drivers = TrainDriverInformation.objects.select_related('train').order_by(
+        'train__train_number', 'pk'
+    )
+    driver_search = request.GET.get('driver_search', '').strip()
+    driver_list = drivers
+    if driver_search:
+        driver_list = driver_list.filter(
+            Q(driver_name__icontains=driver_search)
+            | Q(train__train_name__icontains=driver_search)
+            | Q(train__train_number__icontains=driver_search)
+            | Q(license_number__icontains=driver_search)
+            | Q(contact_number__icontains=driver_search)
+        )
+
+    today = timezone.localdate()
+    requested_sales_date = request.GET.get('sales_date', '').strip()
+    sales_date = parse_date(requested_sales_date) if requested_sales_date else today
+    sales_date_error = bool(requested_sales_date and sales_date is None)
+    if sales_date is None:
+        sales_date = today
+
+    sales_day_start = timezone.make_aware(
+        datetime.combine(sales_date, time.min),
+        timezone.get_current_timezone(),
+    )
+    sales_day_end = sales_day_start + timedelta(days=1)
+    train_sales = list(
+        TrainInformation.objects
+        .annotate(
+            ticket_count=Count(
+                'trainschedule__trainticket',
+                filter=Q(
+                    trainschedule__trainticket__status='booked',
+                    trainschedule__trainticket__booking_time__gte=sales_day_start,
+                    trainschedule__trainticket__booking_time__lt=sales_day_end,
+                ),
+            )
+        )
+        .values(
+            'train_number',
+            'train_name',
+            'ticket_count',
+        )
+        .order_by('-ticket_count', 'train_name')
+    )
+    daily_sales_total = sum(sale['ticket_count'] for sale in train_sales)
+    max_train_sales = max(
+        (sale['ticket_count'] for sale in train_sales),
+        default=0,
+    )
+    chart_width = max(1000, len(train_sales) * 140 + 120)
+    chart_height = 460
+    chart_left = 64
+    chart_right = chart_width - 36
+    chart_top = 30
+    chart_bottom = 310
+    chart_plot_height = chart_bottom - chart_top
+    chart_y_max = max(4, ((max_train_sales + 3) // 4) * 4)
+    chart_ticks = []
+    for tick_index in range(5):
+        value = chart_y_max * tick_index // 4
+        y = chart_bottom - chart_plot_height * tick_index / 4
+        chart_ticks.append({
+            'value': value,
+            'y': round(y, 2),
+            'label_y': round(y + 4, 2),
+        })
+
+    chart_points = []
+    for index, sale in enumerate(train_sales):
+        x = (
+            chart_left + (chart_right - chart_left) * index / (len(train_sales) - 1)
+            if len(train_sales) > 1
+            else (chart_left + chart_right) / 2
+        )
+        y = chart_bottom - sale['ticket_count'] * chart_plot_height / chart_y_max
+        chart_points.append({
+            **sale,
+            'x': round(x, 2),
+            'y': round(y, 2),
+            'value_y': round(y - 12, 2),
+        })
+    chart_line_path = ' '.join(
+        '{} {} {}'.format('M' if index == 0 else 'L', point['x'], point['y'])
+        for index, point in enumerate(chart_points)
+    )
+
     return {
         'trains': trains,
         'train_page': Paginator(trains, 10).get_page(request.GET.get('train_page')),
         'schedules': schedules,
         'schedule_page': Paginator(schedules, 10).get_page(request.GET.get('schedule_page')),
-        'drivers': TrainDriverInformation.objects.select_related('train').all(),
+        'drivers': drivers,
+        'driver_page': Paginator(driver_list, 10).get_page(request.GET.get('driver_page')),
+        'driver_search': driver_search,
+        'sales_date': sales_date,
+        'sales_date_error': sales_date_error,
+        'train_sales': train_sales,
+        'daily_sales_total': daily_sales_total,
+        'sales_chart': {
+            'width': chart_width,
+            'height': chart_height,
+            'left': chart_left,
+            'right': chart_right,
+            'bottom': chart_bottom,
+            'axis_label_x': chart_left - 12,
+            'x_label_y': chart_bottom + 34,
+            'ticks': chart_ticks,
+            'line_path': chart_line_path,
+            'points': chart_points,
+        },
     }
 
 
@@ -341,6 +447,59 @@ def admin_dashboard(request):
     if not request.user.adminprofile.one_time_password:
         return redirect('admin_password_change')
     return render(request, 'Railway_Admin/admin_dashboard.html', _admin_dashboard_context(request))
+
+
+@user_passes_test(is_admin, login_url='superuser_login')
+def booking_list(request):
+    if not request.user.adminprofile.one_time_password:
+        return redirect('admin_password_change')
+
+    today = timezone.localdate()
+    today_start = timezone.make_aware(
+        datetime.combine(today, time.min),
+        timezone.get_current_timezone(),
+    )
+    tomorrow_start = today_start + timedelta(days=1)
+    today_schedules = (
+        TrainSchedule.objects
+        .filter(departure_time__gte=today_start, departure_time__lt=tomorrow_start)
+        .select_related('train')
+        .annotate(
+            booked_seat_count=Count(
+                'trainticket',
+                filter=Q(trainticket__status='booked'),
+            )
+        )
+        .order_by('departure_time', 'train__train_name')
+    )
+
+    search_query = request.GET.get('q', '').strip()
+    bookings = (
+        TrainTicket.objects
+        .filter(status='booked')
+        .select_related('user', 'train_schedule__train')
+        .order_by('-booking_time', '-pk')
+    )
+    if search_query:
+        bookings = bookings.filter(
+            Q(user__username__icontains=search_query)
+            | Q(user__email__icontains=search_query)
+            | Q(passenger_name__icontains=search_query)
+            | Q(passenger_phone_number__icontains=search_query)
+            | Q(train_schedule__train__train_name__icontains=search_query)
+            | Q(train_schedule__train__train_number__icontains=search_query)
+            | Q(train_schedule__source_station__icontains=search_query)
+            | Q(train_schedule__destination_station__icontains=search_query)
+            | Q(confirmation_number__icontains=search_query)
+        )
+
+    booking_page = Paginator(bookings, 25).get_page(request.GET.get('page'))
+    return render(request, 'Railway_Admin/booking_list.html', {
+        'booking_page': booking_page,
+        'search_query': search_query,
+        'today': today,
+        'today_schedules': today_schedules,
+    })
 
 
 @user_passes_test(is_admin, login_url='superuser_login')

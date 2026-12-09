@@ -1,0 +1,126 @@
+{% extends 'Railway_Admin/superuser_base.html' %}
+{% block title %}Bookings{% endblock %}
+{% block crumb %}Bookings{% endblock %}
+{% block page_title %}Passenger bookings{% endblock %}
+{% block page_sub %}View confirmed bookings, passengers, and their train journeys.{% endblock %}
+{% block content %}
+
+<section class="card">
+    <div class="card-head">
+        <h2><i class="bi bi-calendar-check"></i> Trains departing today</h2>
+        <span class="pagination-summary">{{ today|date:"d M Y" }}</span>
+    </div>
+    <div class="table-scroll">
+        <table class="tbl" id="todayTrainTable" style="min-width:760px;">
+            <thead>
+                <tr>
+                    <th>Train</th>
+                    <th>Route</th>
+                    <th>Departure</th>
+                    <th>Seats filled</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for schedule in today_schedules %}
+                <tr>
+                    <td>
+                        <span class="strong">{{ schedule.train.train_name }}</span><br>
+                        <small>{{ schedule.train.train_number }}</small>
+                    </td>
+                    <td>{{ schedule.source_station }} <i class="bi bi-arrow-right"></i> {{ schedule.destination_station }}</td>
+                    <td class="num">{{ schedule.departure_time|date:"h:i A" }}</td>
+                    <td class="num"><span class="badge">{{ schedule.booked_seat_count }} / {{ schedule.train.total_seats }}</span></td>
+                </tr>
+            {% empty %}
+                <tr class="empty-row"><td colspan="4"><i class="bi bi-calendar-x"></i>No trains are scheduled to depart today.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="card">
+    <div class="card-head">
+        <h2><i class="bi bi-ticket-perforated"></i> Confirmed passenger bookings</h2>
+        <div class="card-tools">
+            <form class="search" method="get" role="search">
+                <i class="bi bi-search"></i>
+                <input type="search" name="q" value="{{ search_query }}" placeholder="Search user, train, route..." aria-label="Search bookings">
+                <button class="btn btn-ghost btn-sm" type="submit">Search</button>
+            </form>
+        </div>
+    </div>
+    <div class="table-scroll">
+        <table class="tbl" id="bookingTable" style="min-width:1100px;">
+            <thead>
+                <tr>
+                    <th>User account</th>
+                    <th>Passenger</th>
+                    <th>Train</th>
+                    <th>Route</th>
+                    <th>Journey</th>
+                    <th>Seat</th>
+                    <th>Confirmation</th>
+                    <th>Booked at</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for booking in booking_page %}
+                <tr>
+                    <td>
+                        {% if booking.user %}
+                            <span class="strong">{{ booking.user.username }}</span><br>
+                            <small>{{ booking.user.email|default:"No email" }}</small>
+                        {% else %}
+                            <span class="muted">Legacy booking</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="strong">{{ booking.passenger_name }}</span><br>
+                        <small>{{ booking.passenger_phone_number }}</small>
+                    </td>
+                    <td>
+                        <span class="strong">{{ booking.train_schedule.train.train_name }}</span><br>
+                        <small>{{ booking.train_schedule.train.train_number }}</small>
+                    </td>
+                    <td>{{ booking.train_schedule.source_station }} <i class="bi bi-arrow-right"></i> {{ booking.train_schedule.destination_station }}</td>
+                    <td class="num">{{ booking.train_schedule.departure_time|date:"d M Y, h:i A" }}</td>
+                    <td class="num">{{ booking.seat_number }}</td>
+                    <td class="num">{{ booking.confirmation_number|default:"-" }}</td>
+                    <td class="num">{{ booking.booking_time|date:"d M Y, h:i A" }}</td>
+                </tr>
+            {% empty %}
+                <tr class="empty-row">
+                    <td colspan="8"><i class="bi bi-inbox"></i>{% if search_query %}No bookings match your search.{% else %}No confirmed bookings yet.{% endif %}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <nav class="train-pagination" aria-label="Booking pages">
+        <span class="pagination-summary">
+            {% if booking_page.paginator.count %}
+                Showing {{ booking_page.start_index }} to {{ booking_page.end_index }} of {{ booking_page.paginator.count }} bookings
+            {% else %}
+                0 bookings
+            {% endif %}
+        </span>
+        {% if booking_page.has_other_pages %}
+        <div class="pagination-controls">
+            {% if booking_page.has_previous %}
+                <a class="btn btn-ghost btn-sm" href="?q={{ search_query|urlencode }}&amp;page={{ booking_page.previous_page_number }}">Previous</a>
+            {% else %}
+                <span class="btn btn-ghost btn-sm" aria-disabled="true">Previous</span>
+            {% endif %}
+            <span class="pagination-current">Page {{ booking_page.number }} of {{ booking_page.paginator.num_pages }}</span>
+            {% if booking_page.has_next %}
+                <a class="btn btn-ghost btn-sm" href="?q={{ search_query|urlencode }}&amp;page={{ booking_page.next_page_number }}">Next</a>
+            {% else %}
+                <span class="btn btn-ghost btn-sm" aria-disabled="true">Next</span>
+            {% endif %}
+        </div>
+        {% endif %}
+    </nav>
+</section>
+
+{% endblock %}

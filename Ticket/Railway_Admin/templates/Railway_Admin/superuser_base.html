@@ -56,9 +56,6 @@
         :focus-visible { outline: 2px solid var(--flag-green-3); outline-offset: 2px; }
 
         /* ================= Identity strip ================= */
-        .gov-strip{ background: #07271c; color: #dfe8e4; font-size: .76rem; padding: 7px 30px; display: flex; align-items: center; gap: 8px; }
-        .gov-strip i{ color: var(--gold-light); }
-        .tri-rule{ height: 4px; background: linear-gradient(90deg, var(--flag-green) 0 66%, var(--flag-red) 66% 100%); }
 
         /* ================= Header ================= */
         .topbar{
@@ -248,13 +245,33 @@
 
         /* ================= Footer ================= */
         .site-footer{
-            display: flex; justify-content: space-between; align-items: center; gap: 12px 24px; flex-wrap: wrap;
-            padding: 18px 28px; background: #07271c; color: rgba(255,255,255,.72); font-size: .78rem;
+            padding: 38px 32px 18px; background: #07271c; color: rgba(255,255,255,.72); font-size: .84rem;
             border-top: 3px solid var(--gold-light);
         }
-        .site-footer strong{ color: #fff; font-weight: 700; }
-        .site-footer .footer-note{ display: inline-flex; align-items: center; gap: 7px; }
-        .site-footer .footer-note i{ color: var(--gold-light); }
+        .footer-main{
+            max-width: 1500px; margin: 0 auto; padding: 4px 0 30px;
+            display: grid; grid-template-columns: minmax(260px, 1.4fr) minmax(150px, .7fr) minmax(220px, 1fr);
+            gap: 48px;
+        }
+        .footer-brand{ max-width: 430px; }
+        .footer-brand-mark{ display: flex; align-items: center; gap: 12px; color: #fff; text-decoration: none; }
+        .footer-brand-mark img{ width: 44px; height: 44px; padding: 3px; border-radius: 50%; background: #fff; object-fit: contain; }
+        .footer-brand-mark strong{ display: block; color: #fff; font-size: 1.15rem; font-weight: 800; }
+        .footer-brand-mark small{ display: block; margin-top: 2px; color: #e7c66b; font-size: .76rem; }
+        .footer-description{ margin-top: 14px; line-height: 1.7; color: rgba(255,255,255,.68); }
+        .footer-heading{ margin-bottom: 14px; color: #e7c66b; font-size: .76rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+        .footer-links{ display: grid; gap: 10px; }
+        .footer-links a{ width: fit-content; color: rgba(255,255,255,.78); text-decoration: none; transition: color .15s ease; }
+        .footer-links a:hover{ color: #fff; }
+        .footer-service{ display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; line-height: 1.6; }
+        .footer-service i{ margin-top: 3px; color: #e7c66b; }
+        .footer-service strong{ color: #fff; }
+        .footer-bottom{
+            max-width: 1500px; margin: 0 auto; padding-top: 17px;
+            display: flex; justify-content: space-between; align-items: center; gap: 12px 24px; flex-wrap: wrap;
+            border-top: 1px solid rgba(255,255,255,.14); color: rgba(255,255,255,.58); font-size: .76rem;
+        }
+        .footer-bottom strong{ color: #fff; font-weight: 700; }
 
         /* ================= Responsive ================= */
         @media (max-width: 1000px){
@@ -270,7 +287,9 @@
             .search input{ width: 160px; }
         }
         @media (max-width: 600px){
-            .site-footer{ padding: 16px; align-items: flex-start; flex-direction: column; gap: 8px; }
+            .site-footer{ padding: 28px 18px 16px; }
+            .footer-main{ grid-template-columns: 1fr; gap: 26px; padding-bottom: 24px; }
+            .footer-bottom{ align-items: flex-start; flex-direction: column; gap: 10px; }
         }
         @media (prefers-reduced-motion: reduce){ *{ transition: none !important; } }
     </style>
@@ -283,9 +302,6 @@
         <button type="button" onclick="document.getElementById('loginModal').classList.add('active')"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Log in</button>
     </main>
     {% else %}
-
-    <div class="gov-strip"><i class="bi bi-shield-lock-fill"></i> Restricted Access — Authorized Personnel Only</div>
-    <div class="tri-rule"></div>
 
     <header class="topbar">
         <a class="brand" href="{% if user.is_authenticated and user.is_superuser %}{% url 'superuser_dashboard' %}{% else %}{% url 'admin_dashboard' %}{% endif %}">
@@ -328,7 +344,7 @@
         <aside class="rs-sidebar" aria-label="Admin navigation">
             <div class="rs-inner">
                 <div class="rs-title">
-                    <strong>{% if user.is_superuser %}Superuser{% else %}Admin Officer{% endif %}</strong>
+                    <strong>{% if user.is_superuser %}Superuser{% else %}{{ user.adminprofile.designation }}{% endif %}</strong>
                     <small>Bangladesh Railway</small>
                 </div>
                 <div class="rs-rule"></div>
@@ -344,6 +360,9 @@
                     <a class="rs-link{% if name == 'admin_dashboard' %} is-active{% endif %}" data-panel="overview" href="{% url 'admin_dashboard' %}#overview">
                         <span>Dashboard</span>
                     </a>
+                    <a class="rs-link{% if name == 'booking_list' %} is-active{% endif %}" href="{% url 'booking_list' %}">
+                        <span>Bookings</span>
+                    </a>
                     {% endif %}
                     {% if not user.is_superuser %}
                     <a class="rs-link{% if name == 'admin_dashboard' %} is-active{% endif %}" data-panel="trains" href="{% url 'admin_dashboard' %}#trains">
@@ -358,9 +377,6 @@
                         <span>Drivers</span>
                         {% if name == 'admin_dashboard' %}<em class="rs-count" id="count-drivers">{{ drivers|length }}</em>{% endif %}
                     </a>
-                    {% endif %}
-                    {% if not user.is_superuser %}
-                    <a class="rs-link{% if name == 'admin_profile' %} is-active{% endif %}" href="{% url 'admin_profile' %}"><span>My profile</span></a>
                     {% endif %}
                 </nav>
             </div>
@@ -386,8 +402,46 @@
     </div>
 
     <footer class="site-footer">
-        <span><strong>RailwaySheba</strong> &copy; {% now "Y" %} Bangladesh Railway</span>
-        <span class="footer-note"><i class="bi bi-shield-lock-fill" aria-hidden="true"></i> Authorized personnel only</span>
+        <div class="footer-main">
+            <div class="footer-brand">
+                <a class="footer-brand-mark" href="{% if user.is_authenticated and user.is_superuser %}{% url 'superuser_dashboard' %}{% else %}{% url 'admin_dashboard' %}{% endif %}">
+                    <img src="{% static 'image/RailwaySheba.png' %}" alt="">
+                    <span><strong>RailwaySheba</strong><small>Railway management portal</small></span>
+                </a>
+                <p class="footer-description">Manage train information, schedules, driver records, and ticket activity in one place.</p>
+            </div>
+
+            <div>
+                <h2 class="footer-heading">Quick links</h2>
+                <nav class="footer-links" aria-label="Footer navigation">
+                    {% if user.is_superuser %}
+                        <a href="{% url 'superuser_dashboard' %}">Admin accounts</a>
+                    {% else %}
+                        <a href="{% url 'admin_dashboard' %}">Dashboard</a>
+                        <a href="{% url 'booking_list' %}">Bookings</a>
+                        <a href="{% url 'admin_dashboard' %}#trains">Trains &amp; schedules</a>
+                        <a href="{% url 'admin_dashboard' %}#drivers">Drivers</a>
+                    {% endif %}
+                </nav>
+            </div>
+
+            <div>
+                <h2 class="footer-heading">Passenger services</h2>
+                <div class="footer-service">
+                    <i class="bi bi-telephone-fill" aria-hidden="true"></i>
+                    <span>Railway service helpline<br><strong>Call 131</strong></span>
+                </div>
+                <div class="footer-service">
+                    <i class="bi bi-shield-lock-fill" aria-hidden="true"></i>
+                    <span>Staff portal<br><strong>Authorized railway personnel only</strong></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer-bottom">
+            <span><strong>RailwaySheba</strong> &copy; {% now "Y" %} Bangladesh Railway</span>
+            <span>Signed in as {% if user.is_superuser %}Superuser{% else %}{{ user.adminprofile.designation }}{% endif %}</span>
+        </div>
     </footer>
 
     <script>

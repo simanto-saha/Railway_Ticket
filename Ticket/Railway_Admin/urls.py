@@ -11,6 +11,7 @@ urlpatterns = [
 
 
     path('super-admin-dashboard/', views.admin_dashboard, name='admin_dashboard'),
+    path('super-admin/bookings/', views.booking_list, name='booking_list'),
     path('super-admin-password-change/', views.admin_password_change, name='admin_password_change'),
     path('super-admin/train/create/', views.train_create, name='train_create'),
     path('super-admin/train/export/', views.train_export, name='train_export'),
