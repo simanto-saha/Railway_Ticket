@@ -6,7 +6,7 @@ from uuid import uuid4
 from django.contrib.auth.models import User
 from django.core import mail
 from django.http import HttpResponse
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -188,6 +188,33 @@ class IdleTimeoutMiddlewareTests(TestCase):
 		self.client.get(reverse("home_page"))
 
 		self.assertNotIn("_auth_user_id", self.client.session)
+
+
+@override_settings(
+	CACHES={
+		"default": {
+			"BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+			"LOCATION": "api-rate-limit-tests",
+		},
+	}
+)
+class ApiRateLimitMiddlewareTests(TestCase):
+	def test_api_requests_are_limited_to_100_per_minute(self):
+		user = User.objects.create_user(
+			username="api-rate-limit-user",
+			password="test-password",
+		)
+		self.client.force_login(user)
+		url = reverse("session_activity")
+
+		for _ in range(100):
+			response = self.client.post(url)
+			self.assertEqual(response.status_code, 204)
+
+		response = self.client.post(url)
+
+		self.assertEqual(response.status_code, 429)
+		self.assertIn("Retry-After", response)
 
 
 class SeatReservationTests(TestCase):
